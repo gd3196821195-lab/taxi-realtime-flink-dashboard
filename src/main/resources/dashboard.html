@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Flink 电商行为实时可视化大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            background: #0f172a;
+            color: white;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        .title {
+            text-align: center;
+            font-size: 30px;
+            font-weight: bold;
+            padding: 20px 0;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 360px 360px;
+            gap: 16px;
+            padding: 0 16px 16px 16px;
+        }
+        .card {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 10px;
+        }
+        .chart {
+            width: 100%;
+            height: 100%;
+        }
+        .revenue-box {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            flex-direction: column;
+        }
+        .revenue-title {
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+        .revenue-value {
+            font-size: 56px;
+            color: #22c55e;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div class="title">Flink 电商用户行为实时分析大屏</div>
+
+<div class="container">
+    <div class="card"><div id="clickChart" class="chart"></div></div>
+    <div class="card">
+        <div class="revenue-box">
+            <div class="revenue-title">实时总销售额</div>
+            <div id="revenueValue" class="revenue-value">0</div>
+        </div>
+    </div>
+    <div class="card"><div id="conversionChart" class="chart"></div></div>
+    <div class="card"><div id="hotChart" class="chart"></div></div>
+</div>
+
+<script>
+    const clickChart = echarts.init(document.getElementById('clickChart'));
+    const conversionChart = echarts.init(document.getElementById('conversionChart'));
+    const hotChart = echarts.init(document.getElementById('hotChart'));
+
+    async function loadClickCount() {
+        const res = await fetch('http://localhost:8088/api/clickCount');
+        const data = await res.json();
+
+        clickChart.setOption({
+            title: {text: '商品点击量统计', left: 'center', textStyle: {color: '#fff'}},
+            tooltip: {},
+            xAxis: {type: 'category', data: data.names, axisLabel: {color: '#fff'}},
+            yAxis: {type: 'value', axisLabel: {color: '#fff'}},
+            series: [{
+                type: 'bar',
+                data: data.values
+            }]
+        });
+    }
+
+    async function loadRevenue() {
+        const res = await fetch('http://localhost:8088/api/revenue');
+        const data = await res.json();
+        document.getElementById('revenueValue').innerText = Number(data.total).toFixed(2);
+    }
+
+    async function loadConversion() {
+        const res = await fetch('http://localhost:8088/api/conversion');
+        const data = await res.json();
+
+        conversionChart.setOption({
+            title: {text: '商品转化次数统计', left: 'center', textStyle: {color: '#fff'}},
+            tooltip: {},
+            xAxis: {type: 'category', data: data.names, axisLabel: {color: '#fff'}},
+            yAxis: {type: 'value', axisLabel: {color: '#fff'}},
+            series: [{
+                type: 'line',
+                data: data.values
+            }]
+        });
+    }
+
+    async function loadHotProducts() {
+        const res = await fetch('http://localhost:8088/api/hotProducts');
+        const data = await res.json();
+
+        hotChart.setOption({
+            title: {text: '热门商品 Top3', left: 'center', textStyle: {color: '#fff'}},
+            tooltip: {},
+            series: [{
+                type: 'pie',
+                radius: '65%',
+                data: data.names.map((name, i) => ({name: name, value: data.values[i]}))
+            }]
+        });
+    }
+
+    async function loadAll() {
+        await loadClickCount();
+        await loadRevenue();
+        await loadConversion();
+        await loadHotProducts();
+    }
+
+    loadAll();
+    setInterval(loadAll, 5000);
+</script>
+</body>
+</html>

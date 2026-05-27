@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>纽约出租车出行实时分析大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: radial-gradient(circle at top, #12335a 0%, #081827 45%, #030916 100%);
+            font-family: "Microsoft YaHei", Arial, sans-serif;
+            color: #e9f7ff;
+            overflow: hidden;
+        }
+
+        .dashboard {
+            width: 100vw;
+            height: 100vh;
+            padding: 14px;
+            display: grid;
+            grid-template-rows: 70px 120px 1fr 270px;
+            gap: 12px;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            border: 1px solid rgba(0, 255, 255, 0.25);
+            background: linear-gradient(90deg, rgba(0, 229, 255, 0.08), rgba(0, 128, 255, 0.18), rgba(0, 229, 255, 0.08));
+            border-radius: 18px;
+            box-shadow: 0 0 30px rgba(0, 200, 255, 0.12);
+        }
+
+        .title {
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: 4px;
+            color: #ffffff;
+            text-shadow: 0 0 18px rgba(0, 255, 255, 0.75);
+        }
+
+        .sub {
+            font-size: 14px;
+            color: #8eeaff;
+        }
+
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+        }
+
+        .kpi {
+            border-radius: 18px;
+            padding: 16px 18px;
+            background: linear-gradient(135deg, rgba(7, 43, 76, 0.9), rgba(6, 18, 35, 0.85));
+            border: 1px solid rgba(76, 224, 255, 0.22);
+            box-shadow: inset 0 0 18px rgba(0, 255, 255, 0.06), 0 12px 28px rgba(0, 0, 0, 0.25);
+        }
+
+        .kpi .label {
+            color: #94dfff;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .kpi .value {
+            font-size: 30px;
+            font-weight: bold;
+            color: #00ffcc;
+        }
+
+        .kpi .unit {
+            font-size: 13px;
+            color: #b6cce0;
+            margin-left: 4px;
+        }
+
+        .main {
+            display: grid;
+            grid-template-columns: 1.1fr 1.3fr 1fr;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        .bottom {
+            display: grid;
+            grid-template-columns: 1fr 1.1fr 1fr;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        .panel {
+            background: rgba(5, 20, 39, 0.82);
+            border: 1px solid rgba(92, 220, 255, 0.22);
+            border-radius: 18px;
+            padding: 12px;
+            box-shadow: inset 0 0 18px rgba(0, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.28);
+            min-height: 0;
+            position: relative;
+        }
+
+        .panel-title {
+            height: 30px;
+            line-height: 30px;
+            font-size: 15px;
+            color: #b6f4ff;
+            font-weight: 700;
+            padding-left: 8px;
+            border-left: 4px solid #00ffcc;
+            margin-bottom: 6px;
+        }
+
+        .chart {
+            width: 100%;
+            height: calc(100% - 36px);
+            min-height: 160px;
+        }
+
+        .alert-box {
+            height: calc(100% - 36px);
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th {
+            color: #9ceeff;
+            font-weight: 600;
+            padding: 8px 4px;
+            border-bottom: 1px solid rgba(255,255,255,0.12);
+        }
+
+        td {
+            padding: 7px 4px;
+            color: #d9f3ff;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tag-high {
+            color: #ff6b6b;
+            font-weight: bold;
+        }
+
+        .tag-mid {
+            color: #ffd166;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard">
+    <div class="header">
+        <div>
+            <div class="title">纽约出租车出行实时分析大屏</div>
+            <div class="sub">Kafka → Flink → MySQL → Java API → ECharts</div>
+        </div>
+        <div class="sub" id="nowTime">--</div>
+    </div>
+
+    <div class="kpis">
+        <div class="kpi">
+            <div class="label">最近窗口订单量</div>
+            <span class="value" id="kpiOrder">0</span><span class="unit">单</span>
+        </div>
+        <div class="kpi">
+            <div class="label">平均行程时长</div>
+            <span class="value" id="kpiDuration">0</span><span class="unit">分钟</span>
+        </div>
+        <div class="kpi">
+            <div class="label">乘客数合计</div>
+            <span class="value" id="kpiPassenger">0</span><span class="unit">人</span>
+        </div>
+        <div class="kpi">
+            <div class="label">最近统计窗口</div>
+            <span class="value" id="kpiWindow" style="font-size:18px;">--</span>
+        </div>
+        <div class="kpi">
+            <div class="label">链路状态</div>
+            <span class="value" id="kpiStatus" style="font-size:24px;">--</span>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="panel">
+            <div class="panel-title">M-04 上车热点空间分布</div>
+            <div id="hotspotChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">M-03 5分钟订单量与平均行程时长</div>
+            <div id="fiveMinChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">M-05 上下车 OD 流向 Top</div>
+            <div id="odChart" class="chart"></div>
+        </div>
+    </div>
+
+    <div class="bottom">
+        <div class="panel">
+            <div class="panel-title">M-06 乘客数结构</div>
+            <div id="passengerChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">M-07 异常长时订单预警</div>
+            <div class="alert-box">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>订单ID</th>
+                        <th>时长</th>
+                        <th>速度</th>
+                        <th>等级</th>
+                        <th>原因</th>
+                    </tr>
+                    </thead>
+                    <tbody id="alertTable"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">M-08 供应商服务效率雷达图</div>
+            <div id="vendorChart" class="chart"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API = "http://localhost:8090";
+
+    const fiveMinChart = echarts.init(document.getElementById("fiveMinChart"));
+    const hotspotChart = echarts.init(document.getElementById("hotspotChart"));
+    const odChart = echarts.init(document.getElementById("odChart"));
+    const nycGeoJson = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": { "name": "曼哈顿" },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-74.02, 40.70],
+                        [-73.99, 40.76],
+                        [-73.96, 40.88],
+                        [-73.93, 40.88],
+                        [-73.95, 40.76],
+                        [-73.98, 40.70],
+                        [-74.02, 40.70]
+                    ]]
+                }
+            },
+            {
+                "type": "Feature",
+                "properties": { "name": "布鲁克林" },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-74.05, 40.57],
+                        [-73.96, 40.56],
+                        [-73.85, 40.62],
+                        [-73.85, 40.72],
+                        [-73.96, 40.73],
+                        [-74.03, 40.68],
+                        [-74.05, 40.57]
+                    ]]
+                }
+            },
+            {
+                "type": "Feature",
+                "properties": { "name": "皇后区" },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-73.96, 40.70],
+                        [-73.85, 40.66],
+                        [-73.70, 40.70],
+                        [-73.70, 40.82],
+                        [-73.85, 40.82],
+                        [-73.96, 40.76],
+                        [-73.96, 40.70]
+                    ]]
+                }
+            },
+            {
+                "type": "Feature",
+                "properties": { "name": "布朗克斯" },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-73.93, 40.80],
+                        [-73.78, 40.80],
+                        [-73.78, 40.92],
+                        [-73.93, 40.92],
+                        [-73.98, 40.86],
+                        [-73.93, 40.80]
+                    ]]
+                }
+            },
+            {
+                "type": "Feature",
+                "properties": { "name": "斯塔滕岛" },
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-74.25, 40.48],
+                        [-74.05, 40.48],
+                        [-74.05, 40.65],
+                        [-74.25, 40.65],
+                        [-74.25, 40.48]
+                    ]]
+                }
+            }
+        ]
+    };
+
+    echarts.registerMap("NYC_MAP", nycGeoJson);
+    const passengerChart = echarts.init(document.getElementById("passengerChart"));
+    const vendorChart = echarts.init(document.getElementById("vendorChart"));
+
+    function updateClock() {
+        document.getElementById("nowTime").innerText =
+            "当前时间：" + new Date().toLocaleString();
+    }
+
+    async function getJson(path) {
+        const res = await fetch(API + path);
+        return await res.json();
+    }
+
+    async function loadSummary() {
+        const d = await getJson("/api/summary");
+        document.getElementById("kpiOrder").innerText = d.orderCount || 0;
+        document.getElementById("kpiDuration").innerText = d.avgDurationMin || 0;
+        document.getElementById("kpiPassenger").innerText = d.passengerSum || 0;
+        document.getElementById("kpiWindow").innerText = d.windowEnd || "--";
+        document.getElementById("kpiStatus").innerText = d.status || "--";
+    }
+
+    async function loadFiveMin() {
+        const data = await getJson("/api/five-min");
+
+        fiveMinChart.setOption({
+            tooltip: { trigger: "axis" },
+            legend: {
+                top: 0,
+                textStyle: { color: "#d9f7ff" },
+                data: ["订单量", "平均时长"]
+            },
+            grid: { left: 45, right: 50, top: 45, bottom: 40 },
+            xAxis: {
+                type: "category",
+                data: data.map(x => x.time.substring(11, 16)),
+                axisLabel: { color: "#bcecff" }
+            },
+            yAxis: [
+                {
+                    type: "value",
+                    name: "订单量",
+                    axisLabel: { color: "#bcecff" },
+                    splitLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } }
+                },
+                {
+                    type: "value",
+                    name: "分钟",
+                    axisLabel: { color: "#ffd166" },
+                    splitLine: { show: false }
+                }
+            ],
+            series: [
+                {
+                    name: "订单量",
+                    type: "bar",
+                    data: data.map(x => x.orderCount),
+                    barWidth: 12,
+                    itemStyle: {
+                        borderRadius: [6, 6, 0, 0],
+                        color: "#00d9ff"
+                    }
+                },
+                {
+                    name: "平均时长",
+                    type: "line",
+                    yAxisIndex: 1,
+                    smooth: true,
+                    symbolSize: 8,
+                    data: data.map(x => x.avgDurationMin),
+                    lineStyle: { width: 3, color: "#ffd166" },
+                    itemStyle: { color: "#ffd166" }
+                }
+            ]
+        });
+    }
+
+    async function loadHotspot() {
+        const data = await getJson("/api/hotspot");
+
+        const max = Math.max(...data.map(x => x.count), 1);
+
+        const pointData = data.map(x => {
+            return {
+                name: "上车热点",
+                value: [x.lon, x.lat, x.count]
+            };
+        });
+
+        hotspotChart.setOption({
+            tooltip: {
+                trigger: "item",
+                formatter: function (params) {
+                    if (params.seriesType === "scatter" || params.seriesType === "effectScatter") {
+                        const v = params.value;
+                        return `
+                        <b>上车热点区域</b><br/>
+                        经度：${v[0]}<br/>
+                        纬度：${v[1]}<br/>
+                        上车订单数：${v[2]}
+                    `;
+                    }
+                    return params.name;
+                }
+            },
+            visualMap: {
+                min: 0,
+                max: max,
+                right: 12,
+                bottom: 20,
+                text: ["高", "低"],
+                textStyle: {
+                    color: "#d9f7ff"
+                },
+                inRange: {
+                    color: ["#00ffcc", "#ffd166", "#ff4d6d"]
+                }
+            },
+            geo: {
+                map: "NYC_MAP",
+                roam: true,
+                zoom: 1.15,
+                center: [-73.96, 40.73],
+                label: {
+                    show: true,
+                    color: "#d9f7ff",
+                    fontSize: 11
+                },
+                itemStyle: {
+                    areaColor: "rgba(0, 90, 140, 0.28)",
+                    borderColor: "rgba(0, 255, 255, 0.7)",
+                    borderWidth: 1.2,
+                    shadowColor: "rgba(0, 255, 255, 0.25)",
+                    shadowBlur: 12
+                },
+                emphasis: {
+                    label: {
+                        color: "#ffffff"
+                    },
+                    itemStyle: {
+                        areaColor: "rgba(0, 255, 204, 0.35)"
+                    }
+                }
+            },
+            series: [
+                {
+                    name: "上车热点底图",
+                    type: "map",
+                    map: "NYC_MAP",
+                    geoIndex: 0,
+                    roam: true,
+                    data: []
+                },
+                {
+                    name: "上车热点",
+                    type: "scatter",
+                    coordinateSystem: "geo",
+                    data: pointData,
+                    symbolSize: function (val) {
+                        return Math.max(8, Math.sqrt(val[2]) * 5);
+                    },
+                    encode: {
+                        value: 2
+                    },
+                    itemStyle: {
+                        color: "#00ffcc",
+                        shadowBlur: 18,
+                        shadowColor: "rgba(0, 255, 204, 0.85)"
+                    }
+                },
+                {
+                    name: "核心热点",
+                    type: "effectScatter",
+                    coordinateSystem: "geo",
+                    data: pointData
+                        .slice()
+                        .sort((a, b) => b.value[2] - a.value[2])
+                        .slice(0, 8),
+                    symbolSize: function (val) {
+                        return Math.max(12, Math.sqrt(val[2]) * 6);
+                    },
+                    showEffectOn: "render",
+                    rippleEffect: {
+                        brushType: "stroke",
+                        scale: 4
+                    },
+                    label: {
+                        show: true,
+                        formatter: function (params) {
+                            return params.value[2];
+                        },
+                        position: "right",
+                        color: "#ffffff",
+                        fontSize: 11
+                    },
+                    itemStyle: {
+                        color: "#ff4d6d",
+                        shadowBlur: 25,
+                        shadowColor: "rgba(255, 77, 109, 0.95)"
+                    },
+                    zlevel: 2
+                }
+            ]
+        });
+    }
+
+    async function loadOdFlow() {
+        const data = await getJson("/api/od-flow");
+
+        const topData = data.slice(0, 10).map(x => {
+            return {
+                name: x.from + " → " + x.to,
+                value: x.value
+            };
+        }).reverse();
+
+        odChart.setOption({
+            tooltip: {
+                trigger: "axis",
+                axisPointer: {
+                    type: "shadow"
+                },
+                formatter: function (params) {
+                    const item = params[0];
+                    return item.name + "<br/>订单量：" + item.value;
+                }
+            },
+            grid: {
+                left: 120,
+                right: 30,
+                top: 20,
+                bottom: 20
+            },
+            xAxis: {
+                type: "value",
+                name: "订单量",
+                axisLabel: {
+                    color: "#bcecff"
+                },
+                splitLine: {
+                    lineStyle: {
+                        color: "rgba(255,255,255,0.08)"
+                    }
+                }
+            },
+            yAxis: {
+                type: "category",
+                data: topData.map(x => x.name),
+                axisLabel: {
+                    color: "#d9f7ff",
+                    fontSize: 11,
+                    width: 110,
+                    overflow: "truncate"
+                }
+            },
+            series: [
+                {
+                    name: "OD流向订单量",
+                    type: "bar",
+                    data: topData.map(x => x.value),
+                    barWidth: 12,
+                    itemStyle: {
+                        borderRadius: [0, 8, 8, 0],
+                        color: {
+                            type: "linear",
+                            x: 0,
+                            y: 0,
+                            x2: 1,
+                            y2: 0,
+                            colorStops: [
+                                { offset: 0, color: "#00ffcc" },
+                                { offset: 0.6, color: "#00d9ff" },
+                                { offset: 1, color: "#4f7cff" }
+                            ]
+                        },
+                        shadowBlur: 12,
+                        shadowColor: "rgba(0, 217, 255, 0.45)"
+                    },
+                    label: {
+                        show: true,
+                        position: "right",
+                        color: "#ffffff",
+                        formatter: "{c}"
+                    }
+                }
+            ]
+        });
+    }
+
+    async function loadPassenger() {
+        const data = await getJson("/api/passenger");
+
+        passengerChart.setOption({
+            tooltip: { trigger: "item" },
+            legend: {
+                bottom: 0,
+                textStyle: { color: "#d9f7ff" }
+            },
+            series: [
+                {
+                    type: "pie",
+                    radius: ["38%", "70%"],
+                    center: ["50%", "45%"],
+                    data: data.map(x => ({
+                        name: x.bucket,
+                        value: x.value
+                    })),
+                    label: {
+                        color: "#d9f7ff",
+                        formatter: "{b}: {d}%"
+                    }
+                }
+            ]
+        });
+    }
+
+    async function loadAlerts() {
+        const data = await getJson("/api/alerts");
+        const tbody = document.getElementById("alertTable");
+
+        tbody.innerHTML = data.slice(0, 12).map(x => {
+            const cls = x.level === "HIGH" ? "tag-high" : "tag-mid";
+            return `
+                <tr>
+                    <td title="${x.id}">${x.id}</td>
+                    <td>${x.durationMin}</td>
+                    <td>${x.speedKmh}</td>
+                    <td class="${cls}">${x.level}</td>
+                    <td title="${x.reason}">${x.reason}</td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    async function loadVendor() {
+        const data = await getJson("/api/vendor");
+        const legend = data.map(x => "供应商" + x.vendorId);
+
+        vendorChart.setOption({
+            tooltip: {},
+            legend: {
+                bottom: 0,
+                textStyle: { color: "#d9f7ff" },
+                data: legend
+            },
+            radar: {
+                radius: "62%",
+                indicator: [
+                    { name: "订单规模", max: 100 },
+                    { name: "时长效率", max: 100 },
+                    { name: "载客能力", max: 100 },
+                    { name: "稳定性", max: 100 }
+                ],
+                axisName: { color: "#d9f7ff" },
+                splitLine: { lineStyle: { color: "rgba(255,255,255,0.18)" } },
+                splitArea: { areaStyle: { color: ["rgba(0,255,255,0.03)", "rgba(0,255,255,0.08)"] } },
+                axisLine: { lineStyle: { color: "rgba(255,255,255,0.18)" } }
+            },
+            series: [
+                {
+                    type: "radar",
+                    data: data.map(x => ({
+                        name: "供应商" + x.vendorId,
+                        value: [
+                            x.orderScore,
+                            x.durationScore,
+                            x.passengerScore,
+                            x.stableScore
+                        ]
+                    })),
+                    areaStyle: { opacity: 0.18 }
+                }
+            ]
+        });
+    }
+
+    async function refreshAll() {
+        try {
+            await Promise.all([
+                loadSummary(),
+                loadFiveMin(),
+                loadHotspot(),
+                loadOdFlow(),
+                loadPassenger(),
+                loadAlerts(),
+                loadVendor()
+            ]);
+        } catch (e) {
+            console.error("大屏刷新失败", e);
+        }
+    }
+
+    window.addEventListener("resize", () => {
+        fiveMinChart.resize();
+        hotspotChart.resize();
+        odChart.resize();
+        passengerChart.resize();
+        vendorChart.resize();
+    });
+
+    updateClock();
+    refreshAll();
+
+    setInterval(updateClock, 1000);
+    setInterval(refreshAll, 5000);
+</script>
+</body>
+</html>
